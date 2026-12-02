@@ -33,8 +33,20 @@ One language per user. Available shims: **Rust**. Coming soon: Python, C, C++, G
 
 ## Inputs
 
-There's one shared input per day at `inputs/<day>.txt` (no zero padding: `inputs/2.txt`).
-Everyone is benchmarked on the same file.
+Everyone is benchmarked on the same input per day. Inputs aren't published:
+they're stored as repository secrets and written to `inputs/<day>.txt` only
+while the workflow runs.
+
+- **Adding a day (maintainers):** create a secret named `INPUT_<day>` with the
+  input as its value (`gh secret set INPUT_3 < 3.txt`), then run the workflow
+  manually (Actions → bench → Run workflow).
+  - Inputs over the 48 KB secret limit go in `INPUT_<day>_GZ` as gzip + base64:
+    `gzip -c 3.txt | base64 -w0 | gh secret set INPUT_3_GZ`.
+- **Locally:** put your own input at `inputs/<day>.txt` (no zero padding:
+  `inputs/2.txt`). The folder is gitignored.
+
+In CI, stderr from failed runs is hidden so a crash can't print the input into
+the public logs. Reproduce failures locally.
 
 ## The contract
 

@@ -1,3 +1,6 @@
+# Puzzle inputs are private: CI writes them from INPUT_<day> secrets
+/inputs/
+
 # Benchmark output
 /results/
 /build/

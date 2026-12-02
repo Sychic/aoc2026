@@ -5,10 +5,10 @@ on:
     branches: [main]
     paths:
       - 'users/**'
-      - 'inputs/**'
       - 'shims/**'
       - 'bench/**'
       - '.github/workflows/bench.yml'
+  # Run manually after adding an INPUT_<day> secret (adding a secret doesn't trigger anything).
   workflow_dispatch:
     inputs:
       force:
@@ -51,6 +51,12 @@ jobs:
           else
             : > previous/latest.jsonl
           fi
+
+      # Inputs are private: INPUT_<day> secrets, written to the gitignored inputs/.
+      - name: Write inputs
+        env:
+          SECRETS: ${{ toJSON(secrets) }}
+        run: python3 bench/write-inputs.py
 
       - id: plan
         env:
@@ -147,11 +153,23 @@ jobs:
       # Runtimes for interpreted languages (python, node, ...) must be installed
       # on the runner, or set up here.
 
+      # Scoped to this step: submission code in later steps never sees the secrets,
+      # only the input files it's given.
+      - name: Write inputs
+        env:
+          SECRETS: ${{ toJSON(secrets) }}
+        run: python3 bench/write-inputs.py
+
       - name: Benchmark
         env:
           BENCH_SKIP_BUILD: '1'
           BENCH_PREVIOUS: previous/latest.jsonl
         run: bash bench/run-all.sh
+
+      # Don't leave plaintext inputs on the persistent runner.
+      - name: Remove inputs
+        if: always()
+        run: rm -rf inputs
 
       - name: Job summary
         if: always()

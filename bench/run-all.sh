@@ -15,6 +15,8 @@
 #   BENCH_OUT           output directory (default: results/)
 #   BENCH_RUN_TIMEOUT   hard limit per run (default: 60s)
 #   BENCH_CPU           core to pin runs to with taskset, if available (default: 1)
+# Inputs are read from inputs/<day>.txt (gitignored; CI writes them from secrets).
+# In CI, stderr of failed runs is hidden so it can't leak inputs into public logs.
 #   AOC_BENCH_*         passed through to the shims (see README)
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -126,9 +128,10 @@ if ((${#days[@]} > 0)); then
 else
   echo "no inputs found in inputs/" >&2
 fi
+# Inputs aren't tracked (they come from secrets), so hash their contents.
 declare -A input_hashes=()
 for d in "${days[@]}"; do
-  input_hashes[$d]=$(git_hash "inputs/$d.txt")
+  input_hashes[$d]=$(git hash-object "inputs/$d.txt" 2>/dev/null || echo untracked)
 done
 
 mapfile -t users < <(bash bench/list-users.sh)
@@ -148,14 +151,16 @@ emit() { # status [values for num_keys...]
 }
 
 report_failure() { # message
+  # In CI, logs and artifacts are public and stderr could contain the private
+  # input, so only the failure type is shown there.
   if [[ -n ${GITHUB_ACTIONS:-} ]]; then
-    echo "::warning title=Benchmark failure::$user day $day: $1"
+    echo "::warning title=Benchmark failure::$user day $day: $1 (stderr hidden; reproduce locally)"
   else
     echo "  ! $user day $day: $1"
-  fi
-  if [[ -s $stderr ]]; then
-    tail -n 20 "$stderr" | sed 's/^/    /'
-    cp "$stderr" "$out/logs/$user-$day.stderr"
+    if [[ -s $stderr ]]; then
+      tail -n 20 "$stderr" | sed 's/^/    /'
+      cp "$stderr" "$out/logs/$user-$day.stderr"
+    fi
   fi
 }
 
