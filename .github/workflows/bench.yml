@@ -104,6 +104,24 @@ jobs:
           workspaces: users/${{ matrix.user }} -> target
           key: ${{ matrix.user }}
 
+      # Pinned so results stay comparable; bump BENCH_EPOCH when changing it.
+      - if: steps.lang.outputs.lang == 'haskell'
+        id: ghc
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: '9.12'
+          cabal-version: latest
+      - if: steps.lang.outputs.lang == 'haskell'
+        run: cabal update
+      - if: steps.lang.outputs.lang == 'haskell'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ steps.ghc.outputs.cabal-store }}
+            users/${{ matrix.user }}/dist-newstyle
+          key: cabal-${{ steps.ghc.outputs.ghc-version }}-${{ matrix.user }}-${{ hashFiles(format('users/{0}/*.cabal', matrix.user), format('users/{0}/cabal.project*', matrix.user)) }}
+          restore-keys: cabal-${{ steps.ghc.outputs.ghc-version }}-${{ matrix.user }}-
+
       - name: Build
         run: bash bench/build-user.sh "$BENCH_USER" || echo "::error title=Build failed::$BENCH_USER's build failed, see the Build step log"
 

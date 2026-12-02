@@ -1,0 +1,2 @@
+packages: . ../../shims/haskell
+optimization: 2

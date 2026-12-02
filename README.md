@@ -22,7 +22,7 @@ part (parse + solve) is run repeatedly and the median is reported.
 2. Write your solutions and register each day in the root entrypoint (see below).
 3. Push to `main`.
 
-One language per user. Available shims: **Rust**, **Python**. Coming soon: C, C++, Go, JS, Haskell.
+One language per user. Available shims: **Rust**, **Python**, **Haskell**. Coming soon: C, C++, Go, JS.
 
 ### Rust
 
@@ -45,6 +45,21 @@ aoc_bench.main({
 ```
 This runs on the runner's `python3` with the standard library only. The template
 fixes `PYTHONHASHSEED` so set/dict ordering, and therefore timing, is the same every run.
+
+### Haskell
+
+Parts take a strict `ByteString`, `Text` or `String` (converted before timing)
+and return any answer with `Show` and `NFData`. Answers are fully evaluated
+inside the timer. Register them in `src/Main.hs`:
+```haskell
+main = aocMain
+  [ (1, parts Day1.p1 Day1.p2)
+  , (2, partOne Day2.p1)      -- part 2 not solved yet
+  ]
+```
+Add each day's module to `other-modules` in `aoc.cabal`. Builds use cabal with
+GHC 9.12 and `-O2` (set in `cabal.project`). Hackage dependencies are fine:
+they're compiled into the binary.
 
 ## Inputs
 
