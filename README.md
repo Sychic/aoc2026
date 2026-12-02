@@ -1,0 +1,102 @@
+# AoC benchmark
+
+Times everyone's Advent of Code solutions on GitHub Actions. Each push to `main`
+times whatever changed on a dedicated self-hosted runner, reuses every result
+that didn't change, and publishes a table to the run summary and the
+[`results`](../../tree/results) branch.
+
+A result is re-timed when the user's directory, their language's shim, the day's
+input or the timing settings change. To re-time everything, run the workflow
+manually with **force**, or bump `BENCH_EPOCH` in the workflow.
+
+Only the solving is timed: the input is read before the timer starts, then each
+part (parse + solve) is run repeatedly and the median is reported.
+
+## Joining
+
+1. Copy the template for your language into `users/<your-name>/`
+   (`[A-Za-z0-9_-]` only):
+   ```bash
+   cp -r templates/rust/. users/<your-name>/
+   ```
+2. Write your solutions and register each day in the root entrypoint
+   (`src/main.rs` for Rust):
+   ```rust
+   aoc_bench::main! {
+       1 => (day1::p1, day1::p2),
+       2 => (day2::p1),          // part 2 not solved yet
+   }
+   ```
+3. Push to `main`.
+
+One language per user. Available shims: **Rust**. Coming soon: Python, C, C++, Go, JS, Haskell.
+
+## Inputs
+
+There's one shared input per day at `inputs/<day>.txt` (no zero padding: `inputs/2.txt`).
+Everyone is benchmarked on the same file.
+
+## The contract
+
+Your directory needs:
+
+| File | Purpose |
+|---|---|
+| `run.sh` | **Required.** Called as `bash run.sh <day> <input-path>` with `users/<you>/` as the working directory. Should `exec` your program. |
+| `build.sh` | Optional, untimed. Builds everything `run.sh` needs. |
+
+**Builds happen on a different machine from the benchmark.** Your directory is
+packed up without `target/`, `dist-newstyle/` or `.stack-work/` and shipped to the
+benchmark runner, so:
+
+- **Compiled languages:** `build.sh` must copy the final executable somewhere
+  else, e.g. `bin/` (the templates already do this).
+- **No `-march=native` or `target-cpu=native`:** the benchmark CPU may not support
+  what the build CPU does, and the program would crash. `x86-64-v3` is the
+  highest target that's reasonably safe.
+
+Your program (the shim does all of this for you):
+
+1. **Reads the input** from the path in argument 2. This happens outside the
+   timer, and one trailing newline is stripped.
+2. **Exits with code `64`** without printing anything if that day isn't
+   registered.
+3. **Prints `key: value` lines:**
+   ```
+   p1: <answer>
+   p2: <answer>
+   p1_ns: <median ns>
+   p2_ns: <median ns>
+   solve_ns: <p1_ns + p2_ns>
+   p1_min_ns: <min ns>
+   p2_min_ns: <min ns>
+   p1_runs: <n>
+   p2_runs: <n>
+   ```
+   Days with only part 1 solved print just the `p1*` keys. The runner ignores
+   the answers and never stores them. Send debug output to stderr.
+
+### Timing settings
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `AOC_BENCH_WARMUP_MS` | 50 | Untimed warmup per part. At least one call, which also provides the printed answer. |
+| `AOC_BENCH_BUDGET_MS` | 200 | Time budget for timed runs per part. At least one run. |
+| `AOC_BENCH_MAX_RUNS` | 1000 | Maximum number of timed runs per part. |
+
+Set warmup and budget to `0` for a single quick timed call.
+
+Limits: 60 s per run, 15 min per build.
+
+## Running locally
+
+From Git Bash or WSL at the repo root:
+
+```bash
+bash bench/run-all.sh                 # everyone, every day
+bash bench/run-all.sh <user>          # one user
+bash bench/run-all.sh <user> 2        # one user, one day
+```
+
+Results go to `results/` (`summary.md`, `run.jsonl`, logs). For a quick check
+you can also run your program directly, e.g. `cargo run --release -- 2 ../../inputs/2.txt`.

@@ -1,0 +1,44 @@
+# Benchmark output
+/results/
+/build/
+/previous/
+.bench-built
+.bench-build-failed
+
+# Build output
+target/
+dist-newstyle/
+.stack-work/
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.o
+*.obj
+*.hi
+*.dyn_hi
+*.dyn_o
+
+# Library shims don't pin dependencies (user crates should commit their Cargo.lock)
+/shims/**/Cargo.lock
+
+# IDEs and editors
+.idea/
+*.iml
+.vscode/
+.fleet/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local tooling and secrets
+.claude/
+CLAUDE.local.md
+.env
+.env.*

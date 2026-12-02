@@ -1,0 +1,203 @@
+name: bench
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'users/**'
+      - 'inputs/**'
+      - 'shims/**'
+      - 'bench/**'
+      - '.github/workflows/bench.yml'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Re-time everything instead of reusing earlier results
+        type: boolean
+        default: false
+
+# A burst of pushes only benchmarks the newest commit.
+concurrency:
+  group: bench
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  AOC_BENCH_BUDGET_MS: 200
+  AOC_BENCH_WARMUP_MS: 50
+  AOC_BENCH_MAX_RUNS: 1000
+  # Part of the cache key: bump to re-time everything, e.g. after changing the
+  # benchmark machine or how bench/run-all.sh measures.
+  BENCH_EPOCH: 1
+  BENCH_FORCE: ${{ inputs.force && '1' || '' }}
+
+jobs:
+  # Works out which users have results that can't be reused, so only those are
+  # built and timed.
+  discover:
+    runs-on: ubuntu-24.04
+    outputs:
+      users: ${{ steps.plan.outputs.users }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch previous results
+        run: |
+          mkdir -p previous
+          if git fetch --depth=1 origin results 2>/dev/null; then
+            git show FETCH_HEAD:latest.jsonl > previous/latest.jsonl || : > previous/latest.jsonl
+          else
+            : > previous/latest.jsonl
+          fi
+
+      - id: plan
+        env:
+          BENCH_PREVIOUS: previous/latest.jsonl
+          BENCH_PLAN: ${{ runner.temp }}/stale.txt
+          BENCH_OUT: ${{ runner.temp }}/plan
+        run: |
+          : > "$BENCH_PLAN"
+          bash bench/run-all.sh
+          echo "users=$(python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().split()))' < "$BENCH_PLAN")" >> "$GITHUB_OUTPUT"
+
+      # The bench job must reuse exactly what discover planned with.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: previous
+          path: previous/latest.jsonl
+          retention-days: 1
+
+  # Builds run in parallel on GitHub-hosted runners, one job per user. Nothing is timed here.
+  build:
+    needs: discover
+    if: needs.discover.outputs.users != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        user: ${{ fromJSON(needs.discover.outputs.users) }}
+    env:
+      BENCH_USER: ${{ matrix.user }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - id: lang
+        run: echo "lang=$(bash bench/detect-lang.sh "users/$BENCH_USER")" >> "$GITHUB_OUTPUT"
+
+      # Toolchains (one language per user). Add a block per language as shims land.
+      - if: steps.lang.outputs.lang == 'rust'
+        uses: dtolnay/rust-toolchain@stable
+      - if: steps.lang.outputs.lang == 'rust'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: users/${{ matrix.user }} -> target
+          key: ${{ matrix.user }}
+
+      - name: Build
+        run: bash bench/build-user.sh "$BENCH_USER" || echo "::error title=Build failed::$BENCH_USER's build failed, see the Build step log"
+
+      # tar keeps the executable bit, which upload-artifact drops.
+      - name: Pack
+        run: |
+          mkdir -p build
+          tar -czf "build/$BENCH_USER.tar.gz" -C users \
+            --exclude=target --exclude=dist-newstyle --exclude=.stack-work \
+            "$BENCH_USER"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.user }}
+          path: build/${{ matrix.user }}.tar.gz
+          retention-days: 1
+
+  # Timing runs on the dedicated machine, one run at a time. Earlier results are
+  # assumed to come from the same machine, so unchanged ones are reused.
+  bench:
+    needs: [discover, build]
+    if: ${{ !cancelled() && needs.discover.result == 'success' }}
+    runs-on: self-hosted
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: previous
+          path: previous
+
+      - if: needs.discover.outputs.users != '[]'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: build-*
+          path: build
+          merge-multiple: true
+
+      - name: Unpack builds
+        run: |
+          shopt -s nullglob
+          for t in build/*.tar.gz; do tar -xzf "$t" -C users; done
+
+      # Runtimes for interpreted languages (python, node, ...) must be installed
+      # on the runner, or set up here.
+
+      - name: Benchmark
+        env:
+          BENCH_SKIP_BUILD: '1'
+          BENCH_PREVIOUS: previous/latest.jsonl
+        run: bash bench/run-all.sh
+
+      - name: Job summary
+        if: always()
+        run: if [[ -f results/summary.md ]]; then cat results/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: results/
+          retention-days: 30
+
+  # Only this job can write to the repo; no submission code runs here.
+  publish:
+    needs: bench
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: results
+          path: ${{ runner.temp }}/results
+
+      # latest.jsonl is the full current state (reused + newly timed rows) and
+      # is what the next run reuses from. history/ keeps a snapshot per run.
+      - name: Commit to results branch
+        env:
+          RESULTS: ${{ runner.temp }}/results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin results >/dev/null; then
+            git fetch --depth=1 origin results
+            git checkout -B results FETCH_HEAD
+          else
+            git switch --orphan results
+          fi
+          short=${GITHUB_SHA::7}
+          mkdir -p history
+          cp "$RESULTS/run.jsonl" latest.jsonl
+          cp "$RESULTS/meta.json" latest-meta.json
+          cp "$RESULTS/summary.md" README.md
+          cp "$RESULTS/run.jsonl" "history/$(date -u +%Y%m%dT%H%M%SZ)-$short.jsonl"
+          git add latest.jsonl latest-meta.json README.md history
+          git commit -m "Results for $short"
+          git push origin results
