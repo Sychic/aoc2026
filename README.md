@@ -17,19 +17,34 @@ part (parse + solve) is run repeatedly and the median is reported.
 1. Copy the template for your language into `users/<your-name>/`
    (`[A-Za-z0-9_-]` only):
    ```bash
-   cp -r templates/rust/. users/<your-name>/
+   cp -r templates/<language>/. users/<your-name>/
    ```
-2. Write your solutions and register each day in the root entrypoint
-   (`src/main.rs` for Rust):
-   ```rust
-   aoc_bench::main! {
-       1 => (day1::p1, day1::p2),
-       2 => (day2::p1),          // part 2 not solved yet
-   }
-   ```
+2. Write your solutions and register each day in the root entrypoint (see below).
 3. Push to `main`.
 
-One language per user. Available shims: **Rust**. Coming soon: Python, C, C++, Go, JS, Haskell.
+One language per user. Available shims: **Rust**, **Python**. Coming soon: C, C++, Go, JS, Haskell.
+
+### Rust
+
+Parts are `Fn(&[u8]) -> impl Display`. Register them in `src/main.rs`:
+```rust
+aoc_bench::main! {
+    1 => (day1::p1, day1::p2),
+    2 => (day2::p1),          // part 2 not solved yet
+}
+```
+
+### Python
+
+Parts take a `str` and return anything printable. Register them in `main.py`:
+```python
+aoc_bench.main({
+    1: (day1.p1, day1.p2),
+    2: day2.p1,               # part 2 not solved yet
+})
+```
+This runs on the runner's `python3` with the standard library only. The template
+fixes `PYTHONHASHSEED` so set/dict ordering, and therefore timing, is the same every run.
 
 ## Inputs
 
