@@ -4,8 +4,9 @@ Benchmarks Advent of Code solutions on GitHub Actions. On each push to `main`,
 changed solutions are timed on a self-hosted runner and results are published to
 the run summary and the [`results`](../../tree/results) branch.
 
-Only solving is timed. The input is read before timing starts. Each part
-(parsing and solving) runs repeatedly and the median time is reported.
+Only solving is timed. The input is read before timing starts. Each part runs
+repeatedly and the median time is reported. Parsing is timed as part of each
+part, unless the day registers a separate parse step (see below).
 
 Results are cached. A result is re-timed only when the user's directory, the
 language shim, the input or the timing settings change. To re-time all results,
@@ -23,6 +24,17 @@ run the workflow manually with **force** or increment `BENCH_EPOCH` in the workf
 
 Each user uses one language. Supported: **Rust**, **Python**, **Haskell**.
 
+### Parse step
+
+A day can register a parse function. Its result is passed to both parts instead
+of the input. Parse time is shown in the per-part breakdown but is not included
+in a day's time or the rankings. Parsing must only transform the input; do not
+solve the puzzle in it.
+
+In Rust and Python, the parser runs again before every timed run, outside the
+timer, so parts may modify the parsed data. In Haskell, the parsed data is fully
+evaluated once and shared by all runs.
+
 ### Rust
 
 Parts have the type `Fn(&[u8]) -> impl Display`. Register them in `src/main.rs`:
@@ -30,8 +42,13 @@ Parts have the type `Fn(&[u8]) -> impl Display`. Register them in `src/main.rs`:
 aoc_bench::main! {
     1 => (day1::p1, day1::p2),
     2 => (day2::p1),          // part 1 only
+    3 => parse day3::parse => (day3::p1, day3::p2),
 }
 ```
+With `parse`, the parser has the type `Fn(&[u8]) -> T` and may borrow from the
+input (e.g. `Vec<&str>`). Parts take `&T` or `&mut T`, where `T` is exactly the
+parser's return type (`&Vec<i32>`, not `&[i32]`). Closures need an explicit
+argument type.
 
 ### Python
 
@@ -40,8 +57,11 @@ Parts take a `str` and return a printable value. Register them in `main.py`:
 aoc_bench.main({
     1: (day1.p1, day1.p2),
     2: day2.p1,               # part 1 only
+    3: aoc_bench.parsed(day3.parse, day3.p1, day3.p2),
 })
 ```
+With `parsed`, the parser takes the `str` and parts take its return value. Use
+`parsed(parse, p1)` while part 2 is unsolved.
 Solutions run on the runner's `python3` and may use the standard library only.
 The template sets `PYTHONHASHSEED=0` for consistent set and dict ordering.
 
@@ -54,8 +74,11 @@ evaluated inside the timed region. Register parts in `src/Main.hs`:
 main = aocMain
   [ (1, parts Day1.p1 Day1.p2)
   , (2, partOne Day2.p1)      -- part 1 only
+  , (3, parsed Day3.parse Day3.p1 Day3.p2)
   ]
 ```
+With `parsed` (or `parsedOne` for part 1 only), the parser takes one of the
+input types above and parts take its result, which needs an `NFData` instance.
 List each day module under `other-modules` in `aoc.cabal`. Builds use GHC 9.12
 with `-O2`. Hackage dependencies are supported.
 
@@ -112,9 +135,13 @@ The shim implements the following behaviour:
    p2_min_ns: <min ns>
    p1_runs: <n>
    p2_runs: <n>
+   parse_ns: <median ns>
+   parse_min_ns: <min ns>
+   parse_runs: <n>
    ```
-   If only part 1 is registered, only the `p1*` keys are printed. Answers are not
-   stored. Write debug output to stderr.
+   If only part 1 is registered, only the `p1*` keys are printed. The `parse*`
+   keys are printed only for days with a parse step. Answers are not stored.
+   Write debug output to stderr.
 
 ### Timing settings
 

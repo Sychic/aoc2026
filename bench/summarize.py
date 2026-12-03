@@ -76,8 +76,8 @@ def breakdown_table(meta, cells):
     lines = [
         "<details><summary>Per-part breakdown (median / min)</summary>",
         "",
-        "| Day | User | Part 1 | Part 2 | Runs (p1 / p2) | Measured at |",
-        "|---:|---|---:|---:|---:|---|",
+        "| Day | User | Part 1 | Part 2 | Runs (p1 / p2) | Parse (not ranked) | Measured at |",
+        "|---:|---|---:|---:|---:|---:|---|",
     ]
     for day in meta["days"]:
         for u in meta["users"]:
@@ -92,7 +92,14 @@ def breakdown_table(meta, cells):
             else:
                 p2 = fmt_ns(r["p2_ns"])
             runs = f"{r['p1_runs'] or '?'} / {r['p2_runs'] or '—'}"
-            lines.append(f"| {day} | {u['name']} | {p1} | {p2} | {runs} | `{r['sha'][:7]}` |")
+            # Rows from before parse steps existed have no parse keys.
+            if r.get("parse_ns") is None:
+                parse = "—"
+            elif r.get("parse_min_ns") is not None:
+                parse = f"{fmt_ns(r['parse_ns'])} / {fmt_ns(r['parse_min_ns'])}"
+            else:
+                parse = fmt_ns(r["parse_ns"])
+            lines.append(f"| {day} | {u['name']} | {p1} | {p2} | {runs} | {parse} | `{r['sha'][:7]}` |")
     lines += ["", "</details>"]
     return lines
 

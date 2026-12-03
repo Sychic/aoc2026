@@ -3,16 +3,20 @@
 Register your days with main() in your root entrypoint:
 
     import aoc_bench
-    import day1, day2
+    import day1, day2, day3
 
     aoc_bench.main({
         1: (day1.p1, day1.p2),
         2: day2.p1,             # part 2 not solved yet
+        3: aoc_bench.parsed(day3.parse, day3.p1, day3.p2),
     })
 
 Each part takes the input as a str (one trailing newline stripped) and returns
-anything printable. The shim reads the input untimed, times each part
-repeatedly, and prints the output protocol described in the repository README.
+anything printable. With parsed(), parts take the return value of parse(str)
+instead. parse runs again before every timed part run, outside the timer, so
+parts may modify the data. Parse time is reported separately and is not part
+of solve_ns. The shim reads the input untimed, times each part repeatedly, and
+prints the output protocol described in the repository README.
 """
 import os
 import sys
@@ -21,20 +25,41 @@ import time
 EXIT_UNIMPLEMENTED = 64
 
 
+class _Parsed:
+    def __init__(self, parse, parts):
+        self.parse = parse
+        self.parts = parts
+
+
+def parsed(parse, p1, p2=None):
+    """Registers a day whose parts take the output of parse(input) instead of the input."""
+    return _Parsed(parse, (p1,) if p2 is None else (p1, p2))
+
+
 def main(days):
     """Runs the day given on the command line: `main.py <day> [input-path]`."""
     day = _day_arg()
-    parts = days.get(day)
-    if parts is None:
+    entry = days.get(day)
+    if entry is None:
         sys.exit(EXIT_UNIMPLEMENTED)
-    if callable(parts):
-        parts = (parts,)
+    parse = None
+    if isinstance(entry, _Parsed):
+        parse, parts = entry.parse, entry.parts
+    elif callable(entry):
+        parts = (entry,)
+    else:
+        parts = tuple(entry)
     if not 1 <= len(parts) <= 2:
         raise ValueError(f"day {day}: expected (p1,) or (p1, p2), got {len(parts)} parts")
 
     text = _read_input(day)
     cfg = _Config.from_env()
-    results = [_measure(part, text, cfg) for part in parts]
+    parse_stats = None
+    if parse is None:
+        results = [_measure(cfg, _raw(part, text)) for part in parts]
+    else:
+        parse_stats = _measure(cfg, _raw(parse, text))[1]
+        results = [_measure(cfg, _with_parse(parse, part, text)) for part in parts]
 
     lines = [f"p{i}: {answer}" for i, (answer, _) in enumerate(results, 1)]
     lines += [f"p{i}_ns: {s.median_ns}" for i, (_, s) in enumerate(results, 1)]
@@ -42,6 +67,12 @@ def main(days):
         lines.append(f"solve_ns: {results[0][1].median_ns + results[1][1].median_ns}")
     lines += [f"p{i}_min_ns: {s.min_ns}" for i, (_, s) in enumerate(results, 1)]
     lines += [f"p{i}_runs: {s.runs}" for i, (_, s) in enumerate(results, 1)]
+    if parse_stats is not None:
+        lines += [
+            f"parse_ns: {parse_stats.median_ns}",
+            f"parse_min_ns: {parse_stats.min_ns}",
+            f"parse_runs: {parse_stats.runs}",
+        ]
     print("\n".join(lines), flush=True)
 
 
@@ -98,22 +129,46 @@ class _Stats:
         self.runs = n
 
 
-def _measure(part, text, cfg):
+def _raw(f, arg):
+    """One run of f(arg); returns (result, elapsed ns)."""
+    clock = time.perf_counter_ns
+
+    def sample():
+        start = clock()
+        result = f(arg)
+        return result, clock() - start
+
+    return sample
+
+
+def _with_parse(parse, part, text):
+    """One run of part on freshly parsed data; parsing is not timed."""
+    clock = time.perf_counter_ns
+
+    def sample():
+        data = parse(text)
+        start = clock()
+        result = part(data)
+        # data is freed on return, after the timer is read.
+        return result, clock() - start
+
+    return sample
+
+
+def _measure(cfg, sample):
     clock = time.perf_counter_ns
 
     # The first call doubles as warmup and provides the answer we print.
     warmup_start = clock()
-    answer = part(text)
+    answer, _ = sample()
     while clock() - warmup_start < cfg.warmup_ns:
-        part(text)
+        sample()
 
     samples = []
     bench_start = clock()
     while True:
-        start = clock()
-        result = part(text)
-        elapsed = clock() - start
-        # Free the result outside the timed region (rebinding would free it inside the next one).
+        result, elapsed = sample()
+        # Free the result now, outside any timed region.
         del result
         samples.append(elapsed)
         if len(samples) >= cfg.max_runs or clock() - bench_start >= cfg.budget_ns:

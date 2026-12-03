@@ -48,7 +48,8 @@ for p in python3 python; do
 done
 
 # Numeric keys read from the shim output. p1/p2 (the answers) are deliberately ignored.
-num_keys=(p1_ns p2_ns solve_ns p1_min_ns p2_min_ns p1_runs p2_runs)
+# parse_* are only printed for days with a parse step and are informational.
+num_keys=(p1_ns p2_ns solve_ns p1_min_ns p2_min_ns p1_runs p2_runs parse_ns parse_min_ns parse_runs)
 
 json_str() {
   local s=${1//\\/\\\\}
