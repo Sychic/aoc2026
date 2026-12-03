@@ -1,0 +1,11 @@
+[package]
+name = "aoc"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+aoc-bench = { path = "../../shims/rust" }
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
