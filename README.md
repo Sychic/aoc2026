@@ -1,109 +1,107 @@
 # AoC benchmark
 
-Times everyone's Advent of Code solutions on GitHub Actions. Each push to `main`
-times whatever changed on a dedicated self-hosted runner, reuses every result
-that didn't change, and publishes a table to the run summary and the
-[`results`](../../tree/results) branch.
+Benchmarks Advent of Code solutions on GitHub Actions. On each push to `main`,
+changed solutions are timed on a self-hosted runner and results are published to
+the run summary and the [`results`](../../tree/results) branch.
 
-A result is re-timed when the user's directory, their language's shim, the day's
-input or the timing settings change. To re-time everything, run the workflow
-manually with **force**, or bump `BENCH_EPOCH` in the workflow.
+Only solving is timed. The input is read before timing starts. Each part
+(parsing and solving) runs repeatedly and the median time is reported.
 
-Only the solving is timed: the input is read before the timer starts, then each
-part (parse + solve) is run repeatedly and the median is reported.
+Results are cached. A result is re-timed only when the user's directory, the
+language shim, the input or the timing settings change. To re-time all results,
+run the workflow manually with **force** or increment `BENCH_EPOCH` in the workflow.
 
-## Joining
+## Adding a solution
 
-1. Copy the template for your language into `users/<your-name>/`
-   (`[A-Za-z0-9_-]` only):
+1. Copy your language's template to `users/<name>/`. Names may contain only
+   `[A-Za-z0-9_-]`.
    ```bash
-   cp -r templates/<language>/. users/<your-name>/
+   cp -r templates/<language>/. users/<name>/
    ```
-2. Write your solutions and register each day in the root entrypoint (see below).
+2. Implement your solutions and register each day in the entrypoint (see below).
 3. Push to `main`.
 
-One language per user. Available shims: **Rust**, **Python**, **Haskell**. Coming soon: C, C++, Go, JS.
+Each user uses one language. Supported: **Rust**, **Python**, **Haskell**.
 
 ### Rust
 
-Parts are `Fn(&[u8]) -> impl Display`. Register them in `src/main.rs`:
+Parts have the type `Fn(&[u8]) -> impl Display`. Register them in `src/main.rs`:
 ```rust
 aoc_bench::main! {
     1 => (day1::p1, day1::p2),
-    2 => (day2::p1),          // part 2 not solved yet
+    2 => (day2::p1),          // part 1 only
 }
 ```
 
 ### Python
 
-Parts take a `str` and return anything printable. Register them in `main.py`:
+Parts take a `str` and return a printable value. Register them in `main.py`:
 ```python
 aoc_bench.main({
     1: (day1.p1, day1.p2),
-    2: day2.p1,               # part 2 not solved yet
+    2: day2.p1,               # part 1 only
 })
 ```
-This runs on the runner's `python3` with the standard library only. The template
-fixes `PYTHONHASHSEED` so set/dict ordering, and therefore timing, is the same every run.
+Solutions run on the runner's `python3` and may use the standard library only.
+The template sets `PYTHONHASHSEED=0` for consistent set and dict ordering.
 
 ### Haskell
 
-Parts take a strict `ByteString`, `Text` or `String` (converted before timing)
-and return any answer with `Show` and `NFData`. Answers are fully evaluated
-inside the timer. Register them in `src/Main.hs`:
+Parts take a strict `ByteString`, `Text` or `String` and return a value with
+`Show` and `NFData` instances. Input conversion is not timed. Answers are fully
+evaluated inside the timed region. Register parts in `src/Main.hs`:
 ```haskell
 main = aocMain
   [ (1, parts Day1.p1 Day1.p2)
-  , (2, partOne Day2.p1)      -- part 2 not solved yet
+  , (2, partOne Day2.p1)      -- part 1 only
   ]
 ```
-Add each day's module to `other-modules` in `aoc.cabal`. Builds use cabal with
-GHC 9.12 and `-O2` (set in `cabal.project`). Hackage dependencies are fine:
-they're compiled into the binary.
+List each day module under `other-modules` in `aoc.cabal`. Builds use GHC 9.12
+with `-O2`. Hackage dependencies are supported.
 
 ## Inputs
 
-Everyone is benchmarked on the same input per day. Inputs aren't published:
-they're stored as repository secrets and written to `inputs/<day>.txt` only
-while the workflow runs.
+All users are benchmarked on the same input for each day. Inputs are stored as
+repository secrets and are written to `inputs/<day>.txt` only during workflow runs.
 
-- **Adding a day (maintainers):** create a secret named `INPUT_<day>` with the
-  input as its value (`gh secret set INPUT_3 < 3.txt`), then run the workflow
-  manually (Actions → bench → Run workflow).
-  - Inputs over the 48 KB secret limit go in `INPUT_<day>_GZ` as gzip + base64:
-    `gzip -c 3.txt | base64 -w0 | gh secret set INPUT_3_GZ`.
-- **Locally:** put your own input at `inputs/<day>.txt` (no zero padding:
-  `inputs/2.txt`). The folder is gitignored.
+- **Adding a day:** create a secret named `INPUT_<day>` containing the input, then
+  run the workflow manually (Actions → bench → Run workflow).
+  ```bash
+  gh secret set INPUT_3 < 3.txt
+  ```
+  Secrets are limited to 48 KB. For larger inputs, use `INPUT_<day>_GZ` with
+  gzip-compressed, base64-encoded content:
+  ```bash
+  gzip -c 3.txt | base64 -w0 | gh secret set INPUT_3_GZ
+  ```
+- **Local runs:** place your input at `inputs/<day>.txt`, without zero padding
+  (e.g. `inputs/2.txt`). The directory is gitignored.
 
-In CI, stderr from failed runs is hidden so a crash can't print the input into
-the public logs. Reproduce failures locally.
+In CI, stderr from failed runs is suppressed to prevent inputs from appearing in
+public logs. Reproduce failures locally.
 
-## The contract
+## Submission contract
 
-Your directory needs:
-
-| File | Purpose |
+| File | Description |
 |---|---|
-| `run.sh` | **Required.** Called as `bash run.sh <day> <input-path>` with `users/<you>/` as the working directory. Should `exec` your program. |
-| `build.sh` | Optional, untimed. Builds everything `run.sh` needs. |
+| `run.sh` | Required. Invoked as `bash run.sh <day> <input-path>` from `users/<name>/`. Should `exec` the solution. |
+| `build.sh` | Optional. Builds the solution. Not timed. |
 
-**Builds happen on a different machine from the benchmark.** Your directory is
-packed up without `target/`, `dist-newstyle/` or `.stack-work/` and shipped to the
-benchmark runner, so:
+Solutions are built on a GitHub-hosted runner and benchmarked on a different
+machine. The user directory is transferred without `target/`, `dist-newstyle/`
+and `.stack-work/`. As a result:
 
-- **Compiled languages:** `build.sh` must copy the final executable somewhere
-  else, e.g. `bin/` (the templates already do this).
-- **No `-march=native` or `target-cpu=native`:** the benchmark CPU may not support
-  what the build CPU does, and the program would crash. `x86-64-v3` is the
-  highest target that's reasonably safe.
+- `build.sh` must copy compiled executables out of those directories, for example
+  to `bin/`. The templates do this.
+- Do not use `-march=native` or `target-cpu=native`. The benchmark CPU may not
+  support the same instructions. Use `x86-64-v3` or lower.
 
-Your program (the shim does all of this for you):
+The shim implements the following behaviour:
 
-1. **Reads the input** from the path in argument 2. This happens outside the
-   timer, and one trailing newline is stripped.
-2. **Exits with code `64`** without printing anything if that day isn't
-   registered.
-3. **Prints `key: value` lines:**
+1. Reads the input from the path in the second argument before timing starts,
+   and strips one trailing newline.
+2. Exits with code `64` and no output if the day is not registered.
+3. Prints results as `key: value` lines:
    ```
    p1: <answer>
    p2: <answer>
@@ -115,30 +113,31 @@ Your program (the shim does all of this for you):
    p1_runs: <n>
    p2_runs: <n>
    ```
-   Days with only part 1 solved print just the `p1*` keys. The runner ignores
-   the answers and never stores them. Send debug output to stderr.
+   If only part 1 is registered, only the `p1*` keys are printed. Answers are not
+   stored. Write debug output to stderr.
 
 ### Timing settings
 
-| Env var | Default | Meaning |
+| Variable | Default | Description |
 |---|---|---|
-| `AOC_BENCH_WARMUP_MS` | 50 | Untimed warmup per part. At least one call, which also provides the printed answer. |
-| `AOC_BENCH_BUDGET_MS` | 200 | Time budget for timed runs per part. At least one run. |
+| `AOC_BENCH_WARMUP_MS` | 50 | Untimed warmup per part. The first call always runs and provides the printed answer. |
+| `AOC_BENCH_BUDGET_MS` | 200 | Time budget for timed runs per part. At least one run is performed. |
 | `AOC_BENCH_MAX_RUNS` | 1000 | Maximum number of timed runs per part. |
 
-Set warmup and budget to `0` for a single quick timed call.
+Set warmup and budget to `0` to perform a single timed run.
 
-Limits: 60 s per run, 15 min per build.
+Each run is limited to 60 s and each build to 15 min.
 
 ## Running locally
 
-From Git Bash or WSL at the repo root:
+From the repository root:
 
 ```bash
-bash bench/run-all.sh                 # everyone, every day
+bash bench/run-all.sh                 # all users, all days
 bash bench/run-all.sh <user>          # one user
 bash bench/run-all.sh <user> 2        # one user, one day
 ```
 
-Results go to `results/` (`summary.md`, `run.jsonl`, logs). For a quick check
-you can also run your program directly, e.g. `cargo run --release -- 2 ../../inputs/2.txt`.
+Results are written to `results/` (`summary.md`, `run.jsonl` and logs). You can
+also run a solution directly, for example
+`cargo run --release -- 2 ../../inputs/2.txt`.
