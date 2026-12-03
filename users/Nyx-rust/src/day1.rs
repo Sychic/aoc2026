@@ -32,11 +32,11 @@ pub(super) fn p2(input: &[u32]) -> u32 {
 }
 }
 
-fn parse(input: &[u8]) -> Vec<u32> {
+pub fn parse(input: &[u8]) -> Vec<u32> {
     input.chunks(4).map(|b| {
         (b[0] - b'0') as u32 * 100 + (b[1] - b'0') as u32 * 10 + (b[2] - b'0') as u32
     }).collect()
 }
 
-pub fn p1(input: &[u8]) -> u32 { original::p1(&parse(input)) }
-pub fn p2(input: &[u8]) -> u32 { original::p2(&parse(input)) }
+pub fn p1(input: &Vec<u32>) -> u32 { original::p1(input) }
+pub fn p2(input: &Vec<u32>) -> u32 { original::p2(input) }
