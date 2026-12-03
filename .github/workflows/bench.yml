@@ -202,7 +202,7 @@ jobs:
   # Only this job can write to the repo; no submission code runs here.
   publish:
     needs: bench
-    if: github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.bench.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
