@@ -1,0 +1,1 @@
+{"sha":"4d9832e769fc937db104d8fa5cd374f6cd26c673","ts":"2026-12-03T03:19:18Z","cpu":"Intel(R) Xeon(R) Platinum 8481C CPU @ 2.70GHz","nproc":4,"image":"aoc-bench","budget_ms":200,"warmup_ms":50,"max_runs":1000,"epoch":"1","timed":0,"reused":0,"days":[1,2],"users":[]}
