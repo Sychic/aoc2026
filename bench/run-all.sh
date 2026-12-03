@@ -14,7 +14,7 @@
 #   BENCH_SKIP_BUILD=1  use existing builds (CI builds in a separate job)
 #   BENCH_OUT           output directory (default: results/)
 #   BENCH_RUN_TIMEOUT   hard limit per run (default: 60s)
-#   BENCH_CPU           core to pin runs to with taskset, if available (default: 1)
+#   BENCH_CPU           core to pin runs to with taskset, if available (default: first allowed CPU)
 # Inputs are read from inputs/<day>.txt (gitignored; CI writes them from secrets).
 # In CI, stderr of failed runs is hidden so it can't leak inputs into public logs.
 #   AOC_BENCH_*         passed through to the shims (see README)
@@ -107,7 +107,8 @@ if command -v timeout >/dev/null; then
 fi
 pin=()
 if command -v taskset >/dev/null; then
-  pin=(taskset -c "${BENCH_CPU:-1}")
+  bench_cpu=${BENCH_CPU:-$(taskset -pc $$ | sed 's/.*: *//; s/[-,].*//')}
+  pin=(taskset -c "$bench_cpu")
 fi
 
 # Days: inputs/<n>.txt, sorted numerically.
