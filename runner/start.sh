@@ -8,7 +8,7 @@ docker rm -f aoc-bench-runner >/dev/null 2>&1 || true
 docker run -d --name aoc-bench-runner \
   --restart unless-stopped --network host --init --stop-signal SIGINT \
   --cap-drop ALL --security-opt no-new-privileges \
-  --cpuset-cpus "${BENCH_CPUS:-5,36,109,140}" --cpuset-mems "${BENCH_MEMS:-0}" \
+  --cpuset-cpus "${BENCH_CPUS:-0-51,104-155}" --cpuset-mems "${BENCH_MEMS:-0}" \
   --memory 16g --pids-limit 4096 \
   -e RUNNER_TOKEN="${RUNNER_TOKEN:-}" \
   -v aoc-bench-runner:/home/runner/state \

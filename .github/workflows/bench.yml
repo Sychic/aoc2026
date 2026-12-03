@@ -30,7 +30,7 @@ env:
   AOC_BENCH_MAX_RUNS: 1000
   # Part of the cache key: bump to re-time everything, e.g. after changing the
   # benchmark machine or how bench/run-all.sh measures.
-  BENCH_EPOCH: 1
+  BENCH_EPOCH: 2
   BENCH_FORCE: ${{ inputs.force && '1' || '' }}
 
 jobs:

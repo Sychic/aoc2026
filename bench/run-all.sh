@@ -14,7 +14,7 @@
 #   BENCH_SKIP_BUILD=1  use existing builds (CI builds in a separate job)
 #   BENCH_OUT           output directory (default: results/)
 #   BENCH_RUN_TIMEOUT   hard limit per run (default: 60s)
-#   BENCH_CPU           core to pin runs to with taskset, if available (default: first allowed CPU)
+#   BENCH_CPU           core to pin runs to with taskset (default: an idle core, see bench/quiet-cpu.py)
 # Inputs are read from inputs/<day>.txt (gitignored; CI writes them from secrets).
 # In CI, stderr of failed runs is hidden so it can't leak inputs into public logs.
 #   AOC_BENCH_*         passed through to the shims (see README)
@@ -49,7 +49,7 @@ done
 
 # Numeric keys read from the shim output. p1/p2 (the answers) are deliberately ignored.
 # parse_* are only printed for days with a parse step and are informational.
-num_keys=(p1_ns p2_ns solve_ns p1_min_ns p2_min_ns p1_runs p2_runs parse_ns parse_min_ns parse_runs)
+num_keys=(p1_ns p2_ns solve_ns p1_min_ns p2_min_ns p1_runs p2_runs parse_ns parse_min_ns parse_runs bench_cpu bench_attempts bench_noise_pct)
 
 json_str() {
   local s=${1//\\/\\\\}
@@ -107,9 +107,10 @@ if command -v timeout >/dev/null; then
   limit=(timeout --kill-after=5s "$run_timeout")
 fi
 pin=()
-if command -v taskset >/dev/null; then
-  bench_cpu=${BENCH_CPU:-$(taskset -pc $$ | sed 's/.*: *//; s/[-,].*//')}
-  pin=(taskset -c "$bench_cpu")
+if [[ -n ${BENCH_CPU:-} ]] && command -v taskset >/dev/null; then
+  pin=(taskset -c "$BENCH_CPU")
+elif [[ -n $python && -r /proc/stat ]]; then
+  pin=("$python" "$root/bench/quiet-cpu.py")
 fi
 
 # Days: inputs/<n>.txt, sorted numerically.
@@ -246,7 +247,7 @@ for user in "${users[@]}"; do
         done
         if [[ -n ${vals[0]} ]]; then
           emit ok "${vals[@]}"
-          echo "  $user day $day: ok (p1 ${vals[0]} ns${vals[1]:+, p2 ${vals[1]} ns})"
+          echo "  $user day $day: ok (p1 ${vals[0]} ns${vals[1]:+, p2 ${vals[1]} ns})${vals[10]:+ on cpu ${vals[10]}, attempt ${vals[11]}, noise ${vals[12]}%}"
         else
           emit error
           report_failure "output has no p1_ns line"
